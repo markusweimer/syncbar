@@ -101,7 +101,7 @@ unsafe extern "C" fn apply_icon_on_main(_ctx: *mut std::ffi::c_void) {
         _ => StatusColor::Disconnected,
     };
     // Safety: dispatch_async_f to main queue → we are on the main thread.
-    let mtm = unsafe { MainThreadMarker::new_unchecked() };
+    let mtm = MainThreadMarker::new().expect("tray operations must be called on the main thread");
     let image = make_ns_image(color, mtm);
     let item: &NSStatusItem = unsafe { &*(ptr as *const NSStatusItem) };
     if let Some(button) = item.button(mtm) {
@@ -332,7 +332,7 @@ pub fn init() -> TrayHandle {
         use objc2_foundation::MainThreadMarker;
 
         // Safety: called from main thread.
-        let mtm = unsafe { MainThreadMarker::new_unchecked() };
+        let mtm = MainThreadMarker::new().expect("tray operations must be called on the main thread");
 
         let status_bar = NSStatusBar::systemStatusBar();
         let item = status_bar.statusItemWithLength(NSVariableStatusItemLength);

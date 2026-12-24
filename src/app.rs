@@ -629,7 +629,7 @@ fn activate_app() {
     use objc2_foundation::MainThreadMarker;
     // Safety: update() is driven by the iced/winit event loop, which on macOS
     // must run on the main thread.
-    let mtm = unsafe { MainThreadMarker::new_unchecked() };
+    let mtm = MainThreadMarker::new().expect("activate_app must be called on the main thread");
     #[allow(deprecated)]
     NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
 }

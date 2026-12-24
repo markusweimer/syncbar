@@ -52,6 +52,12 @@ impl DaemonProcess {
         self.control_tx.send(ControlMessage::Stop).await.ok();
     }
 
+    /// Tell the daemon loop to stop restarting syncthing.  Non-blocking; safe
+    /// to call from sync contexts.  Does not kill the running process.
+    pub fn prevent_restart(&self) {
+        self.control_tx.try_send(ControlMessage::Stop).ok();
+    }
+
     /// Send SIGTERM to the syncthing process synchronously.  Used at app exit
     /// where we cannot await and drop machinery is bypassed by process::exit.
     pub fn kill_sync(&self) {

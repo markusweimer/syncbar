@@ -112,6 +112,14 @@ impl ApiClient {
         Ok(())
     }
 
+    pub async fn shutdown(&self) -> Result<()> {
+        self.post("/rest/system/shutdown")
+            .send()
+            .await?
+            .error_for_status()?;
+        Ok(())
+    }
+
     pub async fn pause_all(&self) -> Result<()> {
         self.post("/rest/system/pause")
             .send()

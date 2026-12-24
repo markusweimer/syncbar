@@ -85,6 +85,7 @@ pub enum Message {
 
     WindowOpened(window::Id),
     WindowCloseRequested(window::Id),
+    DoExit,
 
     ApiError(String),
     Noop,
@@ -473,8 +474,34 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
         }
 
         Message::TrayQuit => {
-            // Kill the syncthing daemon if we spawned it.  Only set when we
-            // started it ourselves; None when attaching to a pre-existing instance.
+            if state.daemon.is_none() {
+                // Attached to an external syncthing we don't own; just exit.
+                std::process::exit(0);
+            }
+            // Stop the restart loop so syncthing isn't respawned after shutdown.
+            if let Some(daemon) = &state.daemon {
+                daemon.prevent_restart();
+            }
+            // Ask syncthing to shut down via its REST API (most reliable).
+            // Fall through to DoExit which SIGTERMs any surviving process.
+            let client = state.api_client.clone();
+            Task::perform(
+                async move {
+                    if let Some(c) = client {
+                        let _ = tokio::time::timeout(
+                            std::time::Duration::from_secs(3),
+                            c.shutdown(),
+                        )
+                        .await;
+                    }
+                },
+                |_| Message::DoExit,
+            )
+        }
+
+        Message::DoExit => {
+            // SIGTERM fallback: covers the case where the API call failed or
+            // syncthing hadn't started yet when quit was requested.
             if let Some(daemon) = &state.daemon {
                 daemon.kill_sync();
             }

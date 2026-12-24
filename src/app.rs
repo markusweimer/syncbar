@@ -235,9 +235,12 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
                 })
                 .collect();
 
-            // Load per-folder DB status
+            // Load per-folder DB status and refresh connections.
+            // Connections are refreshed here because ConfigLoaded races with
+            // ConnectionsLoaded on startup — connections often arrives first
+            // when state.devices is still empty, making it a no-op.
             if let Some(client) = state.api_client.clone() {
-                let tasks: Vec<Task<Message>> = state
+                let mut tasks: Vec<Task<Message>> = state
                     .folders
                     .iter()
                     .map(|f| {
@@ -252,6 +255,7 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
                         )
                     })
                     .collect();
+                tasks.push(load_connections(client));
                 Task::batch(tasks)
             } else {
                 Task::none()

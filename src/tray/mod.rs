@@ -1,5 +1,6 @@
 use crossbeam_channel::{bounded, Receiver};
-use muda::{ContextMenu, Menu, MenuItem, PredefinedMenuItem};
+use muda::{ContextMenu, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
@@ -23,6 +24,7 @@ unsafe extern "C" {
 pub enum TrayEvent {
     ShowWindow,
     OpenWebUi,
+    OpenFolder(String),
     PauseAll,
     ResumeAll,
     RescanAll,
@@ -51,6 +53,19 @@ static STATUS_ITEM_PTR: AtomicUsize = AtomicUsize::new(0);
 
 // Color staged for the next icon update (written from any thread, read on main).
 static PENDING_COLOR: AtomicUsize = AtomicUsize::new(StatusColor::Disconnected as usize);
+
+// Raw pointer to the leaked Menu, used to insert/remove folder items at runtime.
+static MENU_PTR: AtomicUsize = AtomicUsize::new(0);
+
+// Number of items currently occupying the folder section of the menu
+// (the folder items themselves plus their trailing separator).
+static FOLDER_ITEM_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+// Menu position where folder items are inserted: after Show Window, Open Web UI, sep1.
+const FOLDER_INSERT_POS: usize = 3;
+
+// Maps MenuId.0 (String) → folder path for dynamic event routing.
+static FOLDER_ID_TO_PATH: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
 
 // ── Icon update ───────────────────────────────────────────────────────────────
 
@@ -91,6 +106,70 @@ unsafe extern "C" fn apply_icon_on_main(_ctx: *mut std::ffi::c_void) {
     let item: &NSStatusItem = unsafe { &*(ptr as *const NSStatusItem) };
     if let Some(button) = item.button(mtm) {
         button.setImage(Some(&image));
+    }
+}
+
+// ── Folder menu update ────────────────────────────────────────────────────────
+
+/// Update the folder section of the tray menu.  Call from the main thread.
+/// `folders` is a slice of (display_label, folder_path) pairs.
+/// ≤3 folders are listed directly; more are grouped in a "Folders" submenu.
+pub fn set_folders(folders: &[(String, String)]) {
+    #[cfg(target_os = "macos")]
+    {
+        let ptr = MENU_PTR.load(Ordering::Relaxed);
+        if ptr == 0 {
+            return;
+        }
+        // Safety: pointer is set once in init() on the main thread and never
+        // changed; set_folders is also called from the main thread (iced update).
+        let menu: &Menu = unsafe { &*(ptr as *const Menu) };
+
+        // Remove all items from the previous folder section.
+        let old_count = FOLDER_ITEM_COUNT.load(Ordering::Relaxed);
+        for _ in 0..old_count {
+            menu.remove_at(FOLDER_INSERT_POS);
+        }
+
+        // Clear the event-routing map.
+        let mut id_map = FOLDER_ID_TO_PATH
+            .get()
+            .expect("FOLDER_ID_TO_PATH not initialised")
+            .lock()
+            .expect("FOLDER_ID_TO_PATH poisoned");
+        id_map.clear();
+
+        if folders.is_empty() {
+            FOLDER_ITEM_COUNT.store(0, Ordering::Relaxed);
+            return;
+        }
+
+        let mut inserted = 0usize;
+
+        if folders.len() <= 3 {
+            for (i, (label, path)) in folders.iter().enumerate() {
+                let item = MenuItem::new(label, true, None);
+                id_map.insert(item.id().0.clone(), path.clone());
+                menu.insert(&item, FOLDER_INSERT_POS + i).ok();
+                inserted += 1;
+            }
+        } else {
+            let submenu = Submenu::new("Folders", true);
+            for (label, path) in folders {
+                let item = MenuItem::new(label, true, None);
+                id_map.insert(item.id().0.clone(), path.clone());
+                submenu.append(&item).ok();
+            }
+            menu.insert(&submenu, FOLDER_INSERT_POS).ok();
+            inserted += 1;
+        }
+
+        // Trailing separator after the folder section.
+        let sep = PredefinedMenuItem::separator();
+        menu.insert(&sep, FOLDER_INSERT_POS + inserted).ok();
+        inserted += 1;
+
+        FOLDER_ITEM_COUNT.store(inserted, Ordering::Relaxed);
     }
 }
 
@@ -177,6 +256,7 @@ fn make_ns_image(
 pub fn init() -> TrayHandle {
     let (tx, rx) = bounded::<TrayEvent>(32);
     TRAY_RX.set(Mutex::new(rx)).ok();
+    FOLDER_ID_TO_PATH.set(Mutex::new(HashMap::new())).ok();
 
     let show_item = MenuItem::new("Show Window", true, None);
     let web_ui_item = MenuItem::new("Open Web UI", true, None);
@@ -200,6 +280,7 @@ pub fn init() -> TrayHandle {
     menu.append(&show_item).ok();
     menu.append(&web_ui_item).ok();
     menu.append(&sep1).ok();
+    // Folder items are inserted here dynamically by set_folders().
     menu.append(&pause_item).ok();
     menu.append(&resume_item).ok();
     menu.append(&rescan_item).ok();
@@ -225,7 +306,14 @@ pub fn init() -> TrayHandle {
             } else if event.id == quit_id {
                 Some(TrayEvent::Quit)
             } else {
-                None
+                // Check dynamic folder items.
+                FOLDER_ID_TO_PATH
+                    .get()
+                    .and_then(|m| m.lock().ok())
+                    .and_then(|map| {
+                        map.get(&event.id.0)
+                            .map(|p| TrayEvent::OpenFolder(p.clone()))
+                    })
             };
             if let Some(e) = tray_event {
                 if tx.send(e).is_err() {
@@ -266,9 +354,9 @@ pub fn init() -> TrayHandle {
         STATUS_ITEM_PTR.store(Retained::as_ptr(&item) as usize, Ordering::Relaxed);
         std::mem::forget(item);
 
-        // Leak the muda Menu to keep its internal NSMenuItem → MenuId registry
-        // alive (dropping Menu removes the items from muda's dispatch tables).
-        Box::leak(Box::new(menu));
+        // Leak the Menu and store its pointer for set_folders().
+        let menu_raw = Box::into_raw(Box::new(menu));
+        MENU_PTR.store(menu_raw as usize, Ordering::Relaxed);
     }
 
     TrayHandle(())

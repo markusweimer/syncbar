@@ -1,6 +1,6 @@
 use crate::app::{DeviceState, FolderState, Message};
 use iced::{
-    widget::{button, column, container, horizontal_rule, row, scrollable, text, Space},
+    widget::{button, column, container, row, rule, scrollable, text, Space},
     Alignment, Color, Element, Length, Padding,
 };
 
@@ -25,7 +25,7 @@ pub fn view<'a>(
 
         row![
             title,
-            Space::with_width(Length::Fill),
+            Space::new().width(Length::Fill),
             column![ver, id_text].align_x(Alignment::End),
         ]
         .align_y(Alignment::Center)
@@ -80,12 +80,12 @@ pub fn view<'a>(
 
     let body = column![
         header,
-        horizontal_rule(1),
+        rule::horizontal(1),
         scrollable(
-            column![folders_section, horizontal_rule(1), devices_section]
+            column![folders_section, rule::horizontal(1), devices_section]
         )
         .height(Length::Fill),
-        horizontal_rule(1),
+        rule::horizontal(1),
         actions,
         status_bar,
     ]
@@ -131,7 +131,7 @@ fn folder_row(f: &FolderState) -> Element<'_, Message> {
 
     let content = row![
         column![name, path].spacing(2),
-        Space::with_width(Length::Fill),
+        Space::new().width(Length::Fill),
         text(pct).size(13),
         badge,
     ]
@@ -167,7 +167,7 @@ fn device_row(d: &DeviceState) -> Element<'_, Message> {
 
     row![
         column![name, short_id].spacing(2),
-        Space::with_width(Length::Fill),
+        Space::new().width(Length::Fill),
         status_badge(label, color),
     ]
     .align_y(Alignment::Center)

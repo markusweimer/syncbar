@@ -8,7 +8,7 @@ use crate::{
     tray::{self, StatusColor, TrayEvent},
     ui::dashboard,
 };
-use iced::{event, window, Element, Subscription, Task, Theme};
+use iced::{event, window, Element, Subscription, Task};
 use std::sync::Arc;
 use tracing::{error, info, warn};
 
@@ -445,7 +445,7 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
                 // change_mode(Windowed) calls set_visible(true) → makeKeyAndOrderFront.
                 // gain_focus is a belt-and-suspenders second call to the same thing.
                 Task::batch([
-                    window::change_mode(id, window::Mode::Windowed),
+                    window::set_mode(id, window::Mode::Windowed),
                     window::gain_focus(id),
                 ])
             } else {
@@ -466,7 +466,7 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
         Message::WindowCloseRequested(id) => {
             state.window_visible = false;
             // Hide rather than destroy — keeps the Id valid for TrayShowWindow.
-            window::change_mode(id, window::Mode::Hidden)
+            window::set_mode(id, window::Mode::Hidden)
         }
 
         Message::TrayQuit => {
@@ -522,12 +522,6 @@ pub fn subscription(state: &State) -> Subscription<Message> {
     };
 
     Subscription::batch([window_events, tray_sub, syncthing_sub])
-}
-
-// ── Theme ────────────────────────────────────────────────────────────────────
-
-pub fn theme(_state: &State, _window: window::Id) -> Theme {
-    Theme::default()
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────

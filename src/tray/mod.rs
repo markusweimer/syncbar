@@ -365,20 +365,23 @@ pub fn init() -> TrayHandle {
 // ── Subscription ──────────────────────────────────────────────────────────────
 
 pub fn subscription() -> iced::Subscription<crate::app::Message> {
-    iced::Subscription::run_with_id(
-        "tray-events",
-        futures::stream::unfold((), |()| async {
-            let event = tokio::task::spawn_blocking(|| {
-                TRAY_RX
-                    .get()
-                    .and_then(|rx| rx.lock().ok())
-                    .and_then(|rx| rx.recv().ok())
-            })
-            .await
-            .ok()
-            .flatten();
+    iced::Subscription::run(tray_event_stream)
+}
 
-            event.map(|e| (crate::app::Message::from_tray(e), ()))
-        }),
-    )
+fn tray_event_stream() -> futures::stream::BoxStream<'static, crate::app::Message> {
+    use futures::StreamExt as _;
+    futures::stream::unfold((), |()| async {
+        let event = tokio::task::spawn_blocking(|| {
+            TRAY_RX
+                .get()
+                .and_then(|rx| rx.lock().ok())
+                .and_then(|rx| rx.recv().ok())
+        })
+        .await
+        .ok()
+        .flatten();
+
+        event.map(|e| (crate::app::Message::from_tray(e), ()))
+    })
+    .boxed()
 }

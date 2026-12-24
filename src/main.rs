@@ -13,8 +13,8 @@ fn main() -> iced::Result {
         )
         .init();
 
-    iced::daemon("Syncthing", app::update, app::view)
+    iced::daemon(app::init, app::update, app::view)
+        .title(|_: &app::State, _: iced::window::Id| "Syncthing".to_string())
         .subscription(app::subscription)
-        .theme(app::theme)
-        .run_with(app::init)
+        .run()
 }

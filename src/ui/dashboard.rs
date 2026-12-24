@@ -10,6 +10,7 @@ pub fn view<'a>(
     folders: &'a [FolderState],
     devices: &'a [DeviceState],
     connected: bool,
+    gui_url: Option<&'a str>,
 ) -> Element<'a, Message> {
     let header = {
         let title = text("Syncthing").size(20);
@@ -57,7 +58,7 @@ pub fn view<'a>(
             .padding(Padding::new(12.0))
     };
 
-    let actions = row![
+    let mut actions = row![
         button("Pause All").on_press(Message::PauseAll),
         button("Resume All").on_press(Message::ResumeAll),
         button("Rescan All").on_press(Message::RescanAll),
@@ -65,6 +66,10 @@ pub fn view<'a>(
     ]
     .spacing(8)
     .padding(Padding::new(12.0));
+
+    if gui_url.is_some() {
+        actions = actions.push(button("Open Web UI").on_press(Message::OpenWebUi));
+    }
 
     let status_dot = if connected { "●" } else { "○" };
     let status_label = if connected { "Connected" } else { "Disconnected" };

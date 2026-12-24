@@ -22,6 +22,7 @@ unsafe extern "C" {
 #[derive(Debug, Clone)]
 pub enum TrayEvent {
     ShowWindow,
+    OpenWebUi,
     PauseAll,
     ResumeAll,
     RescanAll,
@@ -178,6 +179,7 @@ pub fn init() -> TrayHandle {
     TRAY_RX.set(Mutex::new(rx)).ok();
 
     let show_item = MenuItem::new("Show Window", true, None);
+    let web_ui_item = MenuItem::new("Open Web UI", true, None);
     let sep1 = PredefinedMenuItem::separator();
     let pause_item = MenuItem::new("Pause All Devices", true, None);
     let resume_item = MenuItem::new("Resume All Devices", true, None);
@@ -187,6 +189,7 @@ pub fn init() -> TrayHandle {
     let quit_item = MenuItem::new("Quit", true, None);
 
     let show_id = show_item.id().clone();
+    let web_ui_id = web_ui_item.id().clone();
     let pause_id = pause_item.id().clone();
     let resume_id = resume_item.id().clone();
     let rescan_id = rescan_item.id().clone();
@@ -195,6 +198,7 @@ pub fn init() -> TrayHandle {
 
     let menu = Menu::new();
     menu.append(&show_item).ok();
+    menu.append(&web_ui_item).ok();
     menu.append(&sep1).ok();
     menu.append(&pause_item).ok();
     menu.append(&resume_item).ok();
@@ -208,6 +212,8 @@ pub fn init() -> TrayHandle {
         if let Ok(event) = muda::MenuEvent::receiver().recv() {
             let tray_event = if event.id == show_id {
                 Some(TrayEvent::ShowWindow)
+            } else if event.id == web_ui_id {
+                Some(TrayEvent::OpenWebUi)
             } else if event.id == pause_id {
                 Some(TrayEvent::PauseAll)
             } else if event.id == resume_id {

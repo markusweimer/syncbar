@@ -32,6 +32,7 @@ pub struct State {
     // Tray handle must stay alive for the duration of the app
     pub _tray: Option<tray::TrayHandle>,
     pub tray_status: StatusColor,
+    pub gui_url: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -53,7 +54,7 @@ pub enum Message {
     StartDaemon,
     SpawnDaemon,
     ConnectApi,
-    ApiClientReady(Arc<ApiClient>),
+    ApiClientReady(Arc<ApiClient>, String),
 
     ConfigLoaded(Box<SystemConfig>),
     StatusLoaded(Box<SystemStatus>),
@@ -66,6 +67,7 @@ pub enum Message {
 
     // Tray
     TrayShowWindow,
+    TrayOpenWebUi,
     TrayPauseAll,
     TrayResumeAll,
     TrayRescanAll,
@@ -78,6 +80,7 @@ pub enum Message {
     RescanAll,
     Restart,
     OpenFolder(String),
+    OpenWebUi,
 
     WindowOpened(window::Id),
     WindowCloseRequested(window::Id),
@@ -90,6 +93,7 @@ impl Message {
     pub fn from_tray(e: TrayEvent) -> Self {
         match e {
             TrayEvent::ShowWindow => Self::TrayShowWindow,
+            TrayEvent::OpenWebUi => Self::TrayOpenWebUi,
             TrayEvent::PauseAll => Self::TrayPauseAll,
             TrayEvent::ResumeAll => Self::TrayResumeAll,
             TrayEvent::RescanAll => Self::TrayRescanAll,
@@ -120,6 +124,7 @@ pub fn init() -> (State, Task<Message>) {
         focus_on_next_open: false,
         _tray: Some(tray_icon),
         tray_status: StatusColor::Disconnected,
+        gui_url: None,
     };
 
     (state, Task::done(Message::StartDaemon))
@@ -178,27 +183,29 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
             Task::perform(
                 async move {
                     let cfg = daemon_config::read_config(&config_dir)?;
-                    let client = ApiClient::new(&cfg.gui_url(), &cfg.api_key)?;
+                    let url = cfg.gui_url();
+                    let client = ApiClient::new(&url, &cfg.api_key)?;
                     // Poll until syncthing answers (up to 30 s)
                     for _ in 0..30 {
                         if client.ping().await.is_ok() {
-                            return Ok(Arc::new(client));
+                            return Ok((Arc::new(client), url));
                         }
                         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                     }
                     anyhow::bail!("timed out waiting for syncthing API")
                 },
-                |r: anyhow::Result<Arc<ApiClient>>| match r {
-                    Ok(c) => Message::ApiClientReady(c),
+                |r: anyhow::Result<(Arc<ApiClient>, String)>| match r {
+                    Ok((c, url)) => Message::ApiClientReady(c, url),
                     Err(e) => Message::ApiError(e.to_string()),
                 },
             )
         }
 
-        Message::ApiClientReady(client) => {
+        Message::ApiClientReady(client, url) => {
             info!("Connected to syncthing API");
             state.api_client = Some(client.clone());
             state.connected = true;
+            state.gui_url = Some(url);
             update_tray_icon(state);
             Task::batch([
                 load_config(client.clone()),
@@ -390,6 +397,17 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
 
+        Message::OpenWebUi | Message::TrayOpenWebUi => {
+            if let Some(url) = &state.gui_url {
+                let url = url.clone();
+                #[cfg(target_os = "macos")]
+                std::process::Command::new("open").arg(&url).spawn().ok();
+                #[cfg(target_os = "linux")]
+                std::process::Command::new("xdg-open").arg(&url).spawn().ok();
+            }
+            Task::none()
+        }
+
         Message::WindowOpened(id) => {
             state.main_window_id.get_or_insert(id);
             if std::mem::take(&mut state.focus_on_next_open) {
@@ -459,6 +477,7 @@ pub fn view(state: &State, _window: window::Id) -> Element<'_, Message> {
         &state.folders,
         &state.devices,
         state.connected,
+        state.gui_url.as_deref(),
     )
 }
 

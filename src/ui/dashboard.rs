@@ -158,12 +158,12 @@ fn folder_row(f: &FolderState) -> Element<'_, Message> {
         badge,
     ]
     .align_y(Alignment::Center)
-    .spacing(8)
-    .padding(Padding::from([4, 0]));
+    .spacing(8);
 
     button(content)
         .on_press(Message::OpenFolder(f.config.path.clone()))
         .style(button::text)
+        .padding(Padding::from([4, 8]))
         .width(Length::Fill)
         .into()
 }
@@ -200,7 +200,7 @@ fn device_row(d: &DeviceState) -> Element<'_, Message> {
     ]
     .align_y(Alignment::Center)
     .spacing(8)
-    .padding(Padding::from([4, 0]))
+    .padding(Padding::from([4, 8]))
     .into()
 }
 

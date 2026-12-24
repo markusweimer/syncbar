@@ -1,7 +1,6 @@
-APP        = Syncthing.app
-BUNDLE_ID  = io.syncthing.native
-BINARY     = syncthing-native
-SYNCTHING  = assets/syncthing-binary/syncthing
+APP       = Syncthing.app
+BUNDLE_ID = io.syncthing.native
+BINARY    = syncthing-native
 
 .PHONY: bundle bundle-release run clean
 
@@ -31,6 +30,5 @@ _mkbundle:
 	@mkdir -p $(BUILD)/$(APP)/Contents/MacOS
 	@mkdir -p $(BUILD)/$(APP)/Contents/Resources
 	@cp $(BUILD)/$(BINARY) $(BUILD)/$(APP)/Contents/MacOS/$(BINARY)
-	@cp $(SYNCTHING)       $(BUILD)/$(APP)/Contents/Resources/syncthing
-	@cp bundle/Info.plist $(BUILD)/$(APP)/Contents/Info.plist
+	@cp bundle/Info.plist  $(BUILD)/$(APP)/Contents/Info.plist
 	@echo "Built $(BUILD)/$(APP)"

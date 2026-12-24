@@ -28,10 +28,11 @@ Homebrew will install [Syncthing](https://syncthing.net/) as a dependency if it 
 ## Features
 
 - Menu bar icon with status color (idle / syncing / error / paused / disconnected)
-- Context menu: Show Window, Pause All, Resume All, Rescan All, Restart, Quit
-- Main window: folder list with status badges, device list with connection indicators
+- Context menu: Show Window, Open Web UI, folder shortcuts, Pause All, Resume All, Rescan All, Restart, Quit
+- Main window: folder list with status badges and completion percentage, device list with connection indicators
+- Folder management: add, edit (label, path, type, sharing, rescan interval), and delete folders
 - Device info window: uptime, transfer totals, local file count, listener and discovery status
-- Automatically starts and manages the Syncthing daemon; coexists with an already-running instance
+- Automatically starts and manages the Syncthing daemon; finds it via Homebrew or `$PATH`; coexists with an already-running instance
 - `LSUIElement` mode — no Dock icon, no app switcher entry
 
 ## Building from source
@@ -53,6 +54,9 @@ make bundle-release
 
 # Build and launch immediately
 make run
+
+# Build release and copy to /Applications
+make install
 ```
 
 The resulting app bundle is written to `target/debug/SyncBar.app` (or `target/release/`).
@@ -75,7 +79,9 @@ The app uses `iced::daemon` (not `iced::application`) so the event loop keeps ru
 - [x] Phase 0 — Menu bar icon + context menu
 - [x] Phase 1 — Main window: folder list, device list, action buttons
 - [x] Phase 2 — Live updates via Syncthing event long-poll
-- [ ] Phase 3 — Folder detail / edit / ignore patterns
+- [x] Device info window — uptime, transfer totals, local files, listeners, discovery
+- [x] Folder CRUD — add, edit, and delete folders from the native UI
+- [ ] Phase 3 — Folder ignore patterns
 - [ ] Phase 4 — Device detail / edit / pending device flow
 - [ ] Phase 5 — Settings (GUI, Connections, Advanced)
 - [ ] Phase 6 — Log viewer, recent changes

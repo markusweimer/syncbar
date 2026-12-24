@@ -3,11 +3,6 @@ use std::path::{Path, PathBuf};
 use tokio::sync::watch;
 use tracing::{error, info, warn};
 
-#[cfg(unix)]
-unsafe extern "C" {
-    fn kill(pid: i32, sig: i32) -> i32;
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum DaemonStatus {
     NotStarted,
@@ -54,8 +49,10 @@ impl DaemonProcess {
     pub fn kill_sync(&self) {
         if let DaemonStatus::Running { pid } = *self.status_rx.borrow() {
             #[cfg(unix)]
-            unsafe {
-                kill(pid as i32, 15); // SIGTERM
+            {
+                use nix::sys::signal::{kill, Signal};
+                use nix::unistd::Pid;
+                kill(Pid::from_raw(pid as i32), Signal::SIGTERM).ok();
             }
         }
     }

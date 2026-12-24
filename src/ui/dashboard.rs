@@ -59,7 +59,15 @@ pub fn view<'a>(
     };
 
     let folders_section = {
-        let heading = text("Folders").size(16);
+        let heading = row![
+            text("Folders").size(16),
+            Space::new().width(Length::Fill),
+            button(text("+ Add").size(12))
+                .on_press(Message::OpenAddFolder)
+                .style(button::text)
+                .padding(Padding::from([0, 2])),
+        ]
+        .align_y(Alignment::Center);
         let rows: Vec<Element<'_, Message>> = if folders.is_empty() {
             vec![text("No folders configured").size(13).into()]
         } else {
@@ -166,12 +174,18 @@ fn folder_row(f: &FolderState) -> Element<'_, Message> {
     .align_y(Alignment::Center)
     .spacing(8);
 
-    button(content)
+    let main = button(content)
         .on_press(Message::OpenFolder(f.config.path.clone()))
         .style(button::text)
         .padding(Padding::from([4, 8]))
-        .width(Length::Fill)
-        .into()
+        .width(Length::Fill);
+
+    let edit = button(text("Edit").size(11).color(Color::from_rgb(0.4, 0.4, 0.9)))
+        .on_press(Message::OpenEditFolder(f.config.id.clone()))
+        .style(button::text)
+        .padding(Padding::from([4, 4]));
+
+    row![main, edit].align_y(Alignment::Center).into()
 }
 
 fn device_row(d: &DeviceState) -> Element<'_, Message> {

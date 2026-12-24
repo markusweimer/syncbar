@@ -34,6 +34,18 @@ impl ApiClient {
             .header("X-API-Key", &self.api_key)
     }
 
+    fn put(&self, path: &str) -> reqwest::RequestBuilder {
+        self.client
+            .put(format!("{}{}", self.base_url, path))
+            .header("X-API-Key", &self.api_key)
+    }
+
+    fn delete(&self, path: &str) -> reqwest::RequestBuilder {
+        self.client
+            .delete(format!("{}{}", self.base_url, path))
+            .header("X-API-Key", &self.api_key)
+    }
+
     pub async fn ping(&self) -> Result<()> {
         self.get("/rest/system/ping")
             .send()
@@ -138,6 +150,23 @@ impl ApiClient {
 
     pub async fn scan_all(&self) -> Result<()> {
         self.post("/rest/db/scan")
+            .send()
+            .await?
+            .error_for_status()?;
+        Ok(())
+    }
+
+    pub async fn put_folder(&self, folder: &FolderConfig) -> Result<()> {
+        self.put(&format!("/rest/config/folders/{}", folder.id))
+            .json(folder)
+            .send()
+            .await?
+            .error_for_status()?;
+        Ok(())
+    }
+
+    pub async fn delete_folder(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/rest/config/folders/{}", id))
             .send()
             .await?
             .error_for_status()?;

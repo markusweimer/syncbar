@@ -9,6 +9,7 @@ use crate::{
     ui::{self, dashboard},
 };
 use iced::{event, window, Element, Subscription, Task};
+use std::collections::HashSet;
 use std::sync::Arc;
 use tracing::{error, info, warn};
 
@@ -35,6 +36,9 @@ pub struct State {
     pub gui_url: Option<String>,
     // Device info window
     pub device_info_window: Option<window::Id>,
+    // Folder edit window (add or edit)
+    pub folder_edit_window: Option<window::Id>,
+    pub folder_edit: Option<FolderEditState>,
     pub uptime_secs: u64,
     pub download_total: u64,
     pub upload_total: u64,
@@ -55,6 +59,79 @@ pub struct FolderState {
 pub struct DeviceState {
     pub config: DeviceConfig,
     pub connected: bool,
+}
+
+#[derive(Debug)]
+pub struct FolderEditState {
+    pub is_new: bool,
+    pub id: String,
+    pub label: String,
+    pub path: String,
+    pub folder_type: String,
+    pub paused: bool,
+    pub fs_watcher_enabled: bool,
+    pub rescan_interval_s: String,
+    pub selected_device_ids: HashSet<String>,
+    pub confirm_delete: bool,
+    pub error: Option<String>,
+}
+
+impl FolderEditState {
+    pub fn new() -> Self {
+        Self {
+            is_new: true,
+            id: generate_folder_id(),
+            label: String::new(),
+            path: String::new(),
+            folder_type: "sendreceive".to_string(),
+            paused: false,
+            fs_watcher_enabled: true,
+            rescan_interval_s: "3600".to_string(),
+            selected_device_ids: HashSet::new(),
+            confirm_delete: false,
+            error: None,
+        }
+    }
+
+    pub fn from_config(config: &FolderConfig) -> Self {
+        Self {
+            is_new: false,
+            id: config.id.clone(),
+            label: config.label.clone(),
+            path: config.path.clone(),
+            folder_type: config.folder_type.clone(),
+            paused: config.paused,
+            fs_watcher_enabled: config.fs_watcher_enabled,
+            rescan_interval_s: config.rescan_interval_s.to_string(),
+            selected_device_ids: config.devices.iter().map(|d| d.device_id.clone()).collect(),
+            confirm_delete: false,
+            error: None,
+        }
+    }
+
+    pub fn to_folder_config(&self) -> FolderConfig {
+        FolderConfig {
+            id: self.id.clone(),
+            label: self.label.clone(),
+            path: self.path.clone(),
+            folder_type: self.folder_type.clone(),
+            devices: self.selected_device_ids.iter()
+                .map(|id| FolderDeviceConfig { device_id: id.clone() })
+                .collect(),
+            paused: self.paused,
+            fs_watcher_enabled: self.fs_watcher_enabled,
+            rescan_interval_s: self.rescan_interval_s.parse().unwrap_or(3600),
+        }
+    }
+}
+
+fn generate_folder_id() -> String {
+    let bytes = uuid::Uuid::new_v4().into_bytes();
+    let chars: &[u8] = b"abcdefghijklmnopqrstuvwxyz234567";
+    let part = |start: usize| -> String {
+        (0..5).map(|i| chars[bytes[start + i] as usize % chars.len()] as char).collect()
+    };
+    format!("{}-{}", part(0), part(5))
 }
 
 // ── Message ──────────────────────────────────────────────────────────────────
@@ -99,6 +176,28 @@ pub enum Message {
     DeviceInfoWindowOpened(window::Id),
     DoExit,
 
+    // Folder CRUD
+    OpenAddFolder,
+    OpenEditFolder(String),
+    FolderEditWindowOpened(window::Id),
+    FolderEditLabelChanged(String),
+    FolderEditIdChanged(String),
+    FolderEditPathChanged(String),
+    FolderEditTypeChanged(String),
+    FolderEditPausedToggled,
+    FolderEditWatcherToggled,
+    FolderEditRescanChanged(String),
+    FolderEditDeviceToggled(String),
+    FolderEditSave,
+    FolderSaved,
+    FolderSaveError(String),
+    FolderEditDelete,
+    FolderEditConfirmDelete,
+    FolderEditCancelDelete,
+    FolderDeleted,
+    FolderDeleteError(String),
+    FolderEditCancel,
+
     ApiError(String),
     Noop,
 }
@@ -141,6 +240,8 @@ pub fn init() -> (State, Task<Message>) {
         tray_status: StatusColor::Disconnected,
         gui_url: None,
         device_info_window: None,
+        folder_edit_window: None,
+        folder_edit: None,
         uptime_secs: 0,
         download_total: 0,
         upload_total: 0,
@@ -518,7 +619,7 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
         }
 
         Message::WindowCloseRequested(id) => {
-            if Some(id) == state.device_info_window {
+            if Some(id) == state.device_info_window || Some(id) == state.folder_edit_window {
                 window::set_mode(id, window::Mode::Hidden)
             } else {
                 state.window_visible = false;
@@ -563,6 +664,128 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
             std::process::exit(0);
         }
 
+        Message::OpenAddFolder => {
+            state.folder_edit = Some(FolderEditState::new());
+            open_or_show_edit_window(state)
+        }
+
+        Message::OpenEditFolder(folder_id) => {
+            if let Some(f) = state.folders.iter().find(|f| f.config.id == folder_id) {
+                state.folder_edit = Some(FolderEditState::from_config(&f.config));
+            }
+            open_or_show_edit_window(state)
+        }
+
+        Message::FolderEditWindowOpened(_id) => Task::none(),
+
+        Message::FolderEditLabelChanged(s) => {
+            if let Some(e) = state.folder_edit.as_mut() { e.label = s; }
+            Task::none()
+        }
+        Message::FolderEditIdChanged(s) => {
+            if let Some(e) = state.folder_edit.as_mut() { e.id = s; }
+            Task::none()
+        }
+        Message::FolderEditPathChanged(s) => {
+            if let Some(e) = state.folder_edit.as_mut() { e.path = s; }
+            Task::none()
+        }
+        Message::FolderEditTypeChanged(s) => {
+            if let Some(e) = state.folder_edit.as_mut() { e.folder_type = s; }
+            Task::none()
+        }
+        Message::FolderEditPausedToggled => {
+            if let Some(e) = state.folder_edit.as_mut() { e.paused = !e.paused; }
+            Task::none()
+        }
+        Message::FolderEditWatcherToggled => {
+            if let Some(e) = state.folder_edit.as_mut() { e.fs_watcher_enabled = !e.fs_watcher_enabled; }
+            Task::none()
+        }
+        Message::FolderEditRescanChanged(s) => {
+            if let Some(e) = state.folder_edit.as_mut() { e.rescan_interval_s = s; }
+            Task::none()
+        }
+        Message::FolderEditDeviceToggled(device_id) => {
+            if let Some(e) = state.folder_edit.as_mut() {
+                if !e.selected_device_ids.remove(&device_id) {
+                    e.selected_device_ids.insert(device_id);
+                }
+            }
+            Task::none()
+        }
+
+        Message::FolderEditSave => {
+            let Some(edit) = &state.folder_edit else { return Task::none() };
+            let Some(client) = state.api_client.clone() else { return Task::none() };
+            let folder = edit.to_folder_config();
+            Task::perform(
+                async move { client.put_folder(&folder).await },
+                |r| match r {
+                    Ok(()) => Message::FolderSaved,
+                    Err(e) => Message::FolderSaveError(e.to_string()),
+                },
+            )
+        }
+
+        Message::FolderSaved => {
+            state.folder_edit = None;
+            let close = hide_edit_window(state);
+            if let Some(client) = state.api_client.clone() {
+                Task::batch([close, load_config(client)])
+            } else {
+                close
+            }
+        }
+
+        Message::FolderSaveError(e) => {
+            if let Some(edit) = state.folder_edit.as_mut() { edit.error = Some(e); }
+            Task::none()
+        }
+
+        Message::FolderEditDelete => {
+            if let Some(e) = state.folder_edit.as_mut() { e.confirm_delete = true; }
+            Task::none()
+        }
+
+        Message::FolderEditCancelDelete => {
+            if let Some(e) = state.folder_edit.as_mut() { e.confirm_delete = false; }
+            Task::none()
+        }
+
+        Message::FolderEditConfirmDelete => {
+            let Some(edit) = &state.folder_edit else { return Task::none() };
+            let Some(client) = state.api_client.clone() else { return Task::none() };
+            let folder_id = edit.id.clone();
+            Task::perform(
+                async move { client.delete_folder(&folder_id).await },
+                |r| match r {
+                    Ok(()) => Message::FolderDeleted,
+                    Err(e) => Message::FolderDeleteError(e.to_string()),
+                },
+            )
+        }
+
+        Message::FolderDeleted => {
+            state.folder_edit = None;
+            let close = hide_edit_window(state);
+            if let Some(client) = state.api_client.clone() {
+                Task::batch([close, load_config(client)])
+            } else {
+                close
+            }
+        }
+
+        Message::FolderDeleteError(e) => {
+            if let Some(edit) = state.folder_edit.as_mut() {
+                edit.confirm_delete = false;
+                edit.error = Some(e);
+            }
+            Task::none()
+        }
+
+        Message::FolderEditCancel => hide_edit_window(state),
+
         Message::ApiError(e) => {
             error!("API error: {e}");
             Task::none()
@@ -575,6 +798,12 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 // ── View ─────────────────────────────────────────────────────────────────────
 
 pub fn view(state: &State, window: window::Id) -> Element<'_, Message> {
+    if Some(window) == state.folder_edit_window {
+        return match &state.folder_edit {
+            Some(edit) => ui::folder_edit::view(edit, &state.devices),
+            None => iced::widget::text("").into(),
+        };
+    }
     if Some(window) == state.device_info_window {
         let local_files: u64 = state.folders.iter()
             .filter_map(|f| f.status.as_ref())
@@ -727,6 +956,31 @@ fn update_tray_icon(state: &mut State) {
 fn show_window(id: Option<window::Id>) -> Task<Message> {
     let Some(id) = id else { return Task::none() };
     window::gain_focus(id)
+}
+
+fn open_or_show_edit_window(state: &mut State) -> Task<Message> {
+    if let Some(id) = state.folder_edit_window {
+        Task::batch([
+            window::set_mode(id, window::Mode::Windowed),
+            window::gain_focus(id),
+        ])
+    } else {
+        let (id, task) = window::open(window::Settings {
+            size: iced::Size::new(420.0, 500.0),
+            resizable: false,
+            exit_on_close_request: false,
+            ..Default::default()
+        });
+        state.folder_edit_window = Some(id);
+        task.map(Message::FolderEditWindowOpened)
+    }
+}
+
+fn hide_edit_window(state: &State) -> Task<Message> {
+    match state.folder_edit_window {
+        Some(id) => window::set_mode(id, window::Mode::Hidden),
+        None => Task::none(),
+    }
 }
 
 #[cfg(target_os = "macos")]

@@ -6,7 +6,7 @@ use crate::{
     },
     instance::Instance,
     tray::{self, StatusColor, TrayEvent},
-    ui::dashboard,
+    ui::{self, dashboard},
 };
 use iced::{event, window, Element, Subscription, Task};
 use std::sync::Arc;
@@ -33,6 +33,16 @@ pub struct State {
     pub _tray: Option<tray::TrayHandle>,
     pub tray_status: StatusColor,
     pub gui_url: Option<String>,
+    // Device info window
+    pub device_info_window: Option<window::Id>,
+    pub uptime_secs: u64,
+    pub download_total: u64,
+    pub upload_total: u64,
+    pub listeners_active: usize,
+    pub listeners_total: usize,
+    pub discovery_enabled: bool,
+    pub discovery_active: usize,
+    pub discovery_total: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -85,6 +95,8 @@ pub enum Message {
 
     WindowOpened(window::Id),
     WindowCloseRequested(window::Id),
+    OpenDeviceInfo,
+    DeviceInfoWindowOpened(window::Id),
     DoExit,
 
     ApiError(String),
@@ -128,6 +140,15 @@ pub fn init() -> (State, Task<Message>) {
         _tray: Some(tray_icon),
         tray_status: StatusColor::Disconnected,
         gui_url: None,
+        device_info_window: None,
+        uptime_secs: 0,
+        download_total: 0,
+        upload_total: 0,
+        listeners_active: 0,
+        listeners_total: 0,
+        discovery_enabled: false,
+        discovery_active: 0,
+        discovery_total: 0,
     };
 
     (state, Task::done(Message::StartDaemon))
@@ -289,8 +310,15 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 
         Message::StatusLoaded(status) => {
             state.my_device_id = Some(status.my_id.clone());
-            // Now that we know our ID, re-filter devices
             state.devices.retain(|d| d.config.device_id != status.my_id);
+            state.uptime_secs = status.uptime;
+            state.listeners_total = status.connection_service_status.len();
+            state.listeners_active = status.connection_service_status.values()
+                .filter(|e| e.error.is_none()).count();
+            state.discovery_enabled = status.discovery_enabled;
+            state.discovery_total = status.discovery_status.len();
+            state.discovery_active = status.discovery_status.values()
+                .filter(|e| e.error.is_none()).count();
             Task::none()
         }
 
@@ -307,6 +335,8 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
                     .map(|c| c.connected)
                     .unwrap_or(false);
             }
+            state.download_total = conns.total.in_bytes_total;
+            state.upload_total = conns.total.out_bytes_total;
             Task::none()
         }
 
@@ -428,6 +458,26 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
 
+        Message::OpenDeviceInfo => {
+            if let Some(id) = state.device_info_window {
+                Task::batch([
+                    window::set_mode(id, window::Mode::Windowed),
+                    window::gain_focus(id),
+                ])
+            } else {
+                let (id, task) = window::open(window::Settings {
+                    size: iced::Size::new(320.0, 380.0),
+                    resizable: false,
+                    exit_on_close_request: false,
+                    ..Default::default()
+                });
+                state.device_info_window = Some(id);
+                task.map(Message::DeviceInfoWindowOpened)
+            }
+        }
+
+        Message::DeviceInfoWindowOpened(_id) => Task::none(),
+
         Message::WindowOpened(id) => {
             state.main_window_id.get_or_insert(id);
             if std::mem::take(&mut state.focus_on_next_open) {
@@ -468,9 +518,12 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
         }
 
         Message::WindowCloseRequested(id) => {
-            state.window_visible = false;
-            // Hide rather than destroy — keeps the Id valid for TrayShowWindow.
-            window::set_mode(id, window::Mode::Hidden)
+            if Some(id) == state.device_info_window {
+                window::set_mode(id, window::Mode::Hidden)
+            } else {
+                state.window_visible = false;
+                window::set_mode(id, window::Mode::Hidden)
+            }
         }
 
         Message::TrayQuit => {
@@ -521,15 +574,38 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 
 // ── View ─────────────────────────────────────────────────────────────────────
 
-pub fn view(state: &State, _window: window::Id) -> Element<'_, Message> {
-    dashboard::view(
-        state.version.as_deref(),
-        state.my_device_id.as_deref(),
-        &state.folders,
-        &state.devices,
-        state.connected,
-        state.gui_url.as_deref(),
-    )
+pub fn view(state: &State, window: window::Id) -> Element<'_, Message> {
+    if Some(window) == state.device_info_window {
+        let local_files: u64 = state.folders.iter()
+            .filter_map(|f| f.status.as_ref())
+            .map(|s| s.local_files)
+            .sum();
+        let local_bytes: u64 = state.folders.iter()
+            .filter_map(|f| f.status.as_ref())
+            .map(|s| s.local_bytes)
+            .sum();
+        ui::device_info::view(
+            state.uptime_secs,
+            state.download_total,
+            state.upload_total,
+            local_files,
+            local_bytes,
+            state.listeners_active,
+            state.listeners_total,
+            state.discovery_enabled,
+            state.discovery_active,
+            state.discovery_total,
+        )
+    } else {
+        dashboard::view(
+            state.version.as_deref(),
+            state.my_device_id.as_deref(),
+            &state.folders,
+            &state.devices,
+            state.connected,
+            state.gui_url.as_deref(),
+        )
+    }
 }
 
 // ── Subscription ─────────────────────────────────────────────────────────────

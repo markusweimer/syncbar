@@ -4,12 +4,28 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct ListenerStatusEntry {
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DiscoveryStatusEntry {
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemStatus {
     #[serde(rename = "myID")]
     pub my_id: String,
     pub uptime: u64,
     pub goroutines: u32,
+    #[serde(default)]
+    pub connection_service_status: HashMap<String, ListenerStatusEntry>,
+    #[serde(default)]
+    pub discovery_enabled: bool,
+    #[serde(default)]
+    pub discovery_status: HashMap<String, DiscoveryStatusEntry>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -99,8 +115,17 @@ pub struct ConnectionInfo {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct ConnectionTotal {
+    #[serde(rename = "inBytesTotal")]
+    pub in_bytes_total: u64,
+    #[serde(rename = "outBytesTotal")]
+    pub out_bytes_total: u64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct SystemConnections {
     pub connections: HashMap<String, ConnectionInfo>,
+    pub total: ConnectionTotal,
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -17,6 +17,12 @@ pub fn view<'a>(
         let ver = text(version.unwrap_or("connecting…")).size(13);
 
         let mut title_row = row![title].align_y(Alignment::Center).spacing(4);
+        title_row = title_row.push(
+            button(text("ℹ").size(13).color(Color::from_rgb(0.5, 0.5, 0.5)))
+                .on_press(Message::OpenDeviceInfo)
+                .style(button::text)
+                .padding(Padding::from([0, 2])),
+        );
         if gui_url.is_some() {
             title_row = title_row.push(
                 button(text("↗").size(13).color(Color::from_rgb(0.4, 0.4, 0.9)))

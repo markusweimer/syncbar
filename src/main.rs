@@ -16,7 +16,13 @@ fn main() -> iced::Result {
         .init();
 
     iced::daemon(app::init, app::update, app::view)
-        .title(|_: &app::State, _: iced::window::Id| "Syncthing".to_string())
+        .title(|state: &app::State, window: iced::window::Id| {
+            if Some(window) == state.device_info_window {
+                "This Device — Syncthing".to_string()
+            } else {
+                "Syncthing".to_string()
+            }
+        })
         .subscription(app::subscription)
         .run()
 }

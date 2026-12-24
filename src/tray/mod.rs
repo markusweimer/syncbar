@@ -1,3 +1,7 @@
+// The one unsafe block here (muda ns_menu() cast to NSMenu) cannot be avoided
+// without muda providing a typed objc2-app-kit accessor.
+#![allow(unsafe_code)]
+
 use crossbeam_channel::{bounded, Receiver};
 use muda::{ContextMenu, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use std::collections::HashMap;

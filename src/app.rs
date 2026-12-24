@@ -105,14 +105,6 @@ pub fn init() -> (State, Task<Message>) {
     let instance = Instance::local_default();
     let tray_icon = tray::init();
 
-    let (window_id, open_task) = window::open(window::Settings {
-        size: iced::Size::new(480.0, 600.0),
-        min_size: Some(iced::Size::new(360.0, 400.0)),
-        // Let us handle close ourselves so we can hide instead of destroy.
-        exit_on_close_request: false,
-        ..Default::default()
-    });
-
     let state = State {
         instance,
         api_client: None,
@@ -123,19 +115,14 @@ pub fn init() -> (State, Task<Message>) {
         devices: Vec::new(),
         daemon: None,
         daemon_running_status: DaemonStatus::NotStarted,
-        window_visible: true,
-        main_window_id: Some(window_id),
+        window_visible: false,
+        main_window_id: None,
         focus_on_next_open: false,
         _tray: Some(tray_icon),
         tray_status: StatusColor::Disconnected,
     };
 
-    let task = Task::batch([
-        open_task.map(Message::WindowOpened),
-        Task::done(Message::StartDaemon),
-    ]);
-
-    (state, task)
+    (state, Task::done(Message::StartDaemon))
 }
 
 // ── Update ───────────────────────────────────────────────────────────────────

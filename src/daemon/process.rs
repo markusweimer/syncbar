@@ -126,29 +126,22 @@ async fn spawn_syncthing(
     Ok(())
 }
 
-/// Find the syncthing binary. Checks bundled paths first, then PATH.
+/// Find the syncthing binary.
+/// Prefers a binary bundled inside the .app, then falls back to PATH
+/// (e.g. a Homebrew install).
 pub fn find_binary() -> Option<PathBuf> {
     // 1. macOS app bundle: Contents/MacOS/../Resources/syncthing
     if let Ok(exe) = std::env::current_exe() {
-        let exe_dir = exe.parent().unwrap_or(Path::new("."));
-        let bundle = exe_dir.join("../Resources/syncthing");
+        let bundle = exe
+            .parent()
+            .unwrap_or(Path::new("."))
+            .join("../Resources/syncthing");
         if bundle.exists() {
             return Some(bundle.canonicalize().unwrap_or(bundle));
         }
-        // Dev build / Linux: next to executable
-        let sibling = exe_dir.join("syncthing");
-        if sibling.exists() {
-            return Some(sibling);
-        }
     }
 
-    // 2. Compile-time bundled path from build.rs
-    let bundled = Path::new(env!("BUNDLED_SYNCTHING"));
-    if bundled.exists() {
-        return Some(bundled.to_path_buf());
-    }
-
-    // 3. PATH
+    // 2. PATH (Homebrew, system package manager, etc.)
     which_syncthing()
 }
 

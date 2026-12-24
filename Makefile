@@ -3,7 +3,7 @@ BUNDLE_ID  = io.syncthing.native
 BINARY     = syncthing-native
 SYNCTHING  = assets/syncthing-binary/syncthing
 
-.PHONY: bundle bundle-release run
+.PHONY: bundle bundle-release run clean
 
 bundle: target/debug/$(BINARY)
 	@$(MAKE) -s _mkbundle BUILD=target/debug
@@ -19,6 +19,10 @@ target/release/$(BINARY):
 
 run: bundle
 	open target/debug/$(APP)
+
+clean:
+	cargo clean
+	rm -rf target/debug/$(APP) target/release/$(APP)
 
 # ── internal ────────────────────────────────────────────────────────────────
 

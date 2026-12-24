@@ -2,7 +2,7 @@ APP       = SyncBar.app
 BUNDLE_ID = de.weimo.syncbar
 BINARY    = syncbar
 
-.PHONY: bundle bundle-release run clean
+.PHONY: bundle bundle-release run install clean
 
 bundle: target/debug/$(BINARY)
 	@$(MAKE) -s _mkbundle BUILD=target/debug
@@ -18,6 +18,10 @@ target/release/$(BINARY):
 
 run: bundle
 	open target/debug/$(APP)
+
+install: bundle-release
+	rm -rf /Applications/$(APP)
+	cp -r target/release/$(APP) /Applications/$(APP)
 
 clean:
 	cargo clean

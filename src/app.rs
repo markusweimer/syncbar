@@ -27,6 +27,8 @@ pub struct State {
     pub window_visible: bool,
     // Set on first window event; used for show/hide operations
     pub main_window_id: Option<window::Id>,
+    // When true, the next WindowOpened event calls gain_focus on that window
+    pub focus_on_next_open: bool,
     // Tray handle must stay alive for the duration of the app
     pub _tray: Option<tray::TrayHandle>,
     pub tray_status: StatusColor,
@@ -106,6 +108,8 @@ pub fn init() -> (State, Task<Message>) {
     let (window_id, open_task) = window::open(window::Settings {
         size: iced::Size::new(480.0, 600.0),
         min_size: Some(iced::Size::new(360.0, 400.0)),
+        // Let us handle close ourselves so we can hide instead of destroy.
+        exit_on_close_request: false,
         ..Default::default()
     });
 
@@ -121,6 +125,7 @@ pub fn init() -> (State, Task<Message>) {
         daemon_running_status: DaemonStatus::NotStarted,
         window_visible: true,
         main_window_id: Some(window_id),
+        focus_on_next_open: false,
         _tray: Some(tray_icon),
         tray_status: StatusColor::Disconnected,
     };
@@ -396,28 +401,47 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
 
         Message::WindowOpened(id) => {
             state.main_window_id.get_or_insert(id);
-            Task::none()
+            if std::mem::take(&mut state.focus_on_next_open) {
+                // Activate here, not before window::open — the window must
+                // exist before makeKeyAndOrderFront has any effect.
+                #[cfg(target_os = "macos")]
+                activate_app();
+                window::gain_focus(id)
+            } else {
+                Task::none()
+            }
         }
 
         Message::TrayShowWindow => {
             state.window_visible = true;
+            #[cfg(target_os = "macos")]
+            activate_app();
             if let Some(id) = state.main_window_id {
-                show_window(Some(id))
+                // change_mode(Windowed) calls set_visible(true) → makeKeyAndOrderFront.
+                // gain_focus is a belt-and-suspenders second call to the same thing.
+                Task::batch([
+                    window::change_mode(id, window::Mode::Windowed),
+                    window::gain_focus(id),
+                ])
             } else {
+                // Fallback: shouldn't happen with exit_on_close_request:false,
+                // but handle gracefully.
+                state.focus_on_next_open = true;
                 let (id, task) = window::open(window::Settings {
                     size: iced::Size::new(480.0, 600.0),
                     min_size: Some(iced::Size::new(360.0, 400.0)),
+                    exit_on_close_request: false,
                     ..Default::default()
                 });
                 state.main_window_id = Some(id);
-                task.map(|_| Message::Noop)
+                task.map(Message::WindowOpened)
             }
         }
 
         Message::WindowCloseRequested(id) => {
             state.window_visible = false;
-            state.main_window_id = None;
-            window::close(id)
+            // Hide rather than destroy — keeps the Id valid for TrayShowWindow.
+            window::change_mode(id, window::Mode::Hidden)
         }
 
         Message::TrayQuit => {
@@ -572,4 +596,15 @@ fn update_tray_icon(state: &mut State) {
 fn show_window(id: Option<window::Id>) -> Task<Message> {
     let Some(id) = id else { return Task::none() };
     window::gain_focus(id)
+}
+
+#[cfg(target_os = "macos")]
+fn activate_app() {
+    use objc2_app_kit::NSApplication;
+    use objc2_foundation::MainThreadMarker;
+    // Safety: update() is driven by the iced/winit event loop, which on macOS
+    // must run on the main thread.
+    let mtm = unsafe { MainThreadMarker::new_unchecked() };
+    #[allow(deprecated)]
+    NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
 }

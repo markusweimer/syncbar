@@ -15,13 +15,6 @@ pub fn view<'a>(
     let header = {
         let title = text("Syncthing").size(20);
         let ver = text(version.unwrap_or("connecting…")).size(13);
-        let id_label = my_id
-            .map(|id| {
-                let short = &id[id.len().saturating_sub(7)..];
-                format!("ID: …{short}")
-            })
-            .unwrap_or_default();
-        let id_text = text(id_label).size(12);
 
         let mut title_row = row![title].align_y(Alignment::Center).spacing(4);
         if gui_url.is_some() {
@@ -33,13 +26,30 @@ pub fn view<'a>(
             );
         }
 
-        row![
+        let top_row = row![
             title_row,
             Space::new().width(Length::Fill),
-            column![ver, id_text].align_x(Alignment::End),
+            ver,
         ]
-        .align_y(Alignment::Center)
-        .padding(Padding::new(12.0))
+        .align_y(Alignment::Center);
+
+        let mut col = column![top_row].spacing(4);
+
+        if let Some(id) = my_id {
+            let id_row = row![
+                text(id).size(10).color(Color::from_rgb(0.5, 0.5, 0.5)),
+                Space::new().width(Length::Fill),
+                button(text("⎘").size(11))
+                    .on_press(Message::CopyDeviceId)
+                    .style(button::text)
+                    .padding(Padding::from([0, 2])),
+            ]
+            .align_y(Alignment::Center)
+            .spacing(4);
+            col = col.push(id_row);
+        }
+
+        container(col).padding(Padding::new(12.0))
     };
 
     let folders_section = {

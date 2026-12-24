@@ -81,6 +81,7 @@ pub enum Message {
     Restart,
     OpenFolder(String),
     OpenWebUi,
+    CopyDeviceId,
 
     WindowOpened(window::Id),
     WindowCloseRequested(window::Id),
@@ -411,6 +412,11 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
             #[cfg(target_os = "linux")]
             std::process::Command::new("xdg-open").arg(&path).spawn().ok();
             Task::none()
+        }
+
+        Message::CopyDeviceId => {
+            let id = state.my_device_id.clone().unwrap_or_default();
+            iced::clipboard::write(id)
         }
 
         Message::OpenWebUi | Message::TrayOpenWebUi => {

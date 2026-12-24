@@ -40,7 +40,7 @@ pub fn view<'a>(
                 text(id).size(10).color(Color::from_rgb(0.5, 0.5, 0.5)),
                 Space::new().width(Length::Fill),
                 button(text("⎘").size(11))
-                    .on_press(Message::CopyDeviceId)
+                    .on_press(Message::CopyDeviceId(id.to_string()))
                     .style(button::text)
                     .padding(Padding::from([0, 2])),
             ]
@@ -171,9 +171,15 @@ fn device_row(d: &DeviceState) -> Element<'_, Message> {
     let name = text(display_name).size(14);
 
     let id = &d.config.device_id;
-    let short_id = text(format!("…{}", &id[id.len().saturating_sub(7)..]))
-        .size(11)
-        .color(Color::from_rgb(0.5, 0.5, 0.5));
+    let id_row = row![
+        text(id).size(10).color(Color::from_rgb(0.5, 0.5, 0.5)),
+        button(text("⎘").size(11))
+            .on_press(Message::CopyDeviceId(id.clone()))
+            .style(button::text)
+            .padding(Padding::from([0, 2])),
+    ]
+    .align_y(Alignment::Center)
+    .spacing(4);
 
     let (color, label) = if d.connected {
         (Color::from_rgb(0.3, 0.7, 0.3), "Connected")
@@ -182,7 +188,7 @@ fn device_row(d: &DeviceState) -> Element<'_, Message> {
     };
 
     row![
-        column![name, short_id].spacing(2),
+        column![name, id_row].spacing(2),
         Space::new().width(Length::Fill),
         status_badge(label, color),
     ]

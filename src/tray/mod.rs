@@ -1,9 +1,5 @@
-// The one unsafe block here (muda ns_menu() cast to NSMenu) cannot be avoided
-// without muda providing a typed objc2-app-kit accessor.
-#![allow(unsafe_code)]
-
 use crossbeam_channel::{bounded, Receiver};
-use muda::{ContextMenu, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use muda::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -58,6 +54,9 @@ const FOLDER_INSERT_POS: usize = 3;
 
 // Maps MenuId.0 (String) → folder path for dynamic event routing.
 static FOLDER_ID_TO_PATH: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+
+#[cfg(target_os = "macos")]
+mod ns_menu_bridge;
 
 // ── Icon update ───────────────────────────────────────────────────────────────
 
@@ -256,7 +255,7 @@ pub fn init() -> TrayHandle {
     // init() is always called from the main thread before the iced event loop starts.
     #[cfg(target_os = "macos")]
     {
-        use objc2_app_kit::{NSMenu, NSStatusBar, NSVariableStatusItemLength};
+        use objc2_app_kit::{NSStatusBar, NSVariableStatusItemLength};
         use objc2_foundation::MainThreadMarker;
 
         let mtm = MainThreadMarker::new().expect("tray operations must be called on the main thread");
@@ -264,10 +263,7 @@ pub fn init() -> TrayHandle {
         let status_bar = NSStatusBar::systemStatusBar();
         let item = status_bar.statusItemWithLength(NSVariableStatusItemLength);
 
-        // muda only exposes the native menu as a raw pointer; we must cast here.
-        let ns_menu_ptr = menu.ns_menu();
-        let ns_menu: &NSMenu = unsafe { &*(ns_menu_ptr as *const NSMenu) };
-        item.setMenu(Some(ns_menu));
+        item.setMenu(Some(ns_menu_bridge::as_ns_menu(&menu)));
 
         // Set the initial icon.
         if let Some(button) = item.button(mtm) {

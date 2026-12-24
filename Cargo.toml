@@ -17,6 +17,7 @@ roxmltree = "0.21"
 directories = "6"
 muda = "0.22"
 crossbeam-channel = "0.5"
+nix = { version = "0.32", features = ["signal"] }
 uuid = { version = "1", features = ["v4"] }
 thiserror = "2"
 anyhow = "1"

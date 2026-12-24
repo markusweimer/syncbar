@@ -81,7 +81,7 @@ pub enum Message {
     Restart,
     OpenFolder(String),
     OpenWebUi,
-    CopyDeviceId(String),
+    CopyToClipboard(String),
 
     WindowOpened(window::Id),
     WindowCloseRequested(window::Id),
@@ -415,7 +415,7 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
 
-        Message::CopyDeviceId(id) => iced::clipboard::write(id),
+        Message::CopyToClipboard(s) => iced::clipboard::write(s),
 
         Message::OpenWebUi | Message::TrayOpenWebUi => {
             if let Some(url) = &state.gui_url {

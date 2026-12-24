@@ -40,7 +40,7 @@ pub fn view<'a>(
                 text(id).size(10).color(Color::from_rgb(0.5, 0.5, 0.5)),
                 Space::new().width(Length::Fill),
                 button(text("⎘").size(11))
-                    .on_press(Message::CopyDeviceId(id.to_string()))
+                    .on_press(Message::CopyToClipboard(id.to_string()))
                     .style(button::text)
                     .padding(Padding::from([0, 2])),
             ]
@@ -120,9 +120,15 @@ fn folder_row(f: &FolderState) -> Element<'_, Message> {
         &f.config.label
     };
     let name = text(label).size(14);
-    let path = text(&f.config.path)
-        .size(11)
-        .color(Color::from_rgb(0.5, 0.5, 0.5));
+    let path_row = row![
+        text(&f.config.path).size(11).color(Color::from_rgb(0.5, 0.5, 0.5)),
+        button(text("⎘").size(11))
+            .on_press(Message::CopyToClipboard(f.config.path.clone()))
+            .style(button::text)
+            .padding(Padding::from([0, 2])),
+    ]
+    .align_y(Alignment::Center)
+    .spacing(4);
 
     let state_str = f.status.as_ref().map(|s| s.state.as_str()).unwrap_or("?");
     let (badge_color, badge_label) = if f.config.paused {
@@ -146,7 +152,7 @@ fn folder_row(f: &FolderState) -> Element<'_, Message> {
     let badge = status_badge(badge_label, badge_color);
 
     let content = row![
-        column![name, path].spacing(2),
+        column![name, path_row].spacing(2),
         Space::new().width(Length::Fill),
         text(pct).size(13),
         badge,
@@ -174,7 +180,7 @@ fn device_row(d: &DeviceState) -> Element<'_, Message> {
     let id_row = row![
         text(id).size(10).color(Color::from_rgb(0.5, 0.5, 0.5)),
         button(text("⎘").size(11))
-            .on_press(Message::CopyDeviceId(id.clone()))
+            .on_press(Message::CopyToClipboard(id.clone()))
             .style(button::text)
             .padding(Padding::from([0, 2])),
     ]

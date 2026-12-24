@@ -23,8 +23,18 @@ pub fn view<'a>(
             .unwrap_or_default();
         let id_text = text(id_label).size(12);
 
+        let mut title_row = row![title].align_y(Alignment::Center).spacing(4);
+        if gui_url.is_some() {
+            title_row = title_row.push(
+                button(text("↗").size(13).color(Color::from_rgb(0.4, 0.4, 0.9)))
+                    .on_press(Message::OpenWebUi)
+                    .style(button::text)
+                    .padding(Padding::from([0, 2])),
+            );
+        }
+
         row![
-            title,
+            title_row,
             Space::new().width(Length::Fill),
             column![ver, id_text].align_x(Alignment::End),
         ]
@@ -58,7 +68,7 @@ pub fn view<'a>(
             .padding(Padding::new(12.0))
     };
 
-    let mut actions = row![
+    let actions = row![
         button("Pause All").on_press(Message::PauseAll),
         button("Resume All").on_press(Message::ResumeAll),
         button("Rescan All").on_press(Message::RescanAll),
@@ -66,10 +76,6 @@ pub fn view<'a>(
     ]
     .spacing(8)
     .padding(Padding::new(12.0));
-
-    if gui_url.is_some() {
-        actions = actions.push(button("Open Web UI").on_press(Message::OpenWebUi));
-    }
 
     let status_dot = if connected { "●" } else { "○" };
     let status_label = if connected { "Connected" } else { "Disconnected" };

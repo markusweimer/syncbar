@@ -4,20 +4,6 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-// GCD: used to dispatch icon updates back to the main thread.
-// dispatch_get_main_queue() is an inlined SDK function; we link against the
-// underlying queue object directly.
-#[cfg(target_os = "macos")]
-#[link(name = "System", kind = "dylib")]
-unsafe extern "C" {
-    static _dispatch_main_q: u8;
-    fn dispatch_async_f(
-        queue: *const u8,
-        context: *mut std::ffi::c_void,
-        work: unsafe extern "C" fn(*mut std::ffi::c_void),
-    );
-}
-
 // ── Public types ──────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone)]
@@ -48,9 +34,6 @@ pub struct TrayHandle(());
 
 static TRAY_RX: OnceLock<Mutex<Receiver<TrayEvent>>> = OnceLock::new();
 
-// Color staged for the next icon update (written from any thread, read on main).
-static PENDING_COLOR: AtomicUsize = AtomicUsize::new(StatusColor::Disconnected as usize);
-
 // NSStatusItem and muda Menu live on the main thread for the process lifetime.
 // thread_local avoids the need for raw-pointer AtomicUsize statics.
 #[cfg(target_os = "macos")]
@@ -74,41 +57,22 @@ static FOLDER_ID_TO_PATH: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::n
 
 // ── Icon update ───────────────────────────────────────────────────────────────
 
-/// Call from any thread to update the tray icon color.
+/// Update the tray icon color. Must be called on the main thread.
 pub fn update_icon(color: StatusColor) {
     #[cfg(target_os = "macos")]
     {
-        PENDING_COLOR.store(color as usize, Ordering::Relaxed);
-        unsafe {
-            dispatch_async_f(
-                &raw const _dispatch_main_q,
-                std::ptr::null_mut(),
-                apply_icon_on_main,
-            );
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-unsafe extern "C" fn apply_icon_on_main(_ctx: *mut std::ffi::c_void) {
-    use objc2_foundation::MainThreadMarker;
-
-    let color = match PENDING_COLOR.load(Ordering::Relaxed) {
-        0 => StatusColor::Idle,
-        1 => StatusColor::Syncing,
-        2 => StatusColor::Error,
-        3 => StatusColor::Paused,
-        _ => StatusColor::Disconnected,
-    };
-    let mtm = MainThreadMarker::new().expect("tray operations must be called on the main thread");
-    let image = make_ns_image(color, mtm);
-    STATUS_ITEM.with(|cell| {
-        if let Some(item) = cell.borrow().as_ref() {
-            if let Some(button) = item.button(mtm) {
-                button.setImage(Some(&image));
+        use objc2_foundation::MainThreadMarker;
+        let mtm = MainThreadMarker::new()
+            .expect("update_icon must be called on the main thread");
+        let image = make_ns_image(color, mtm);
+        STATUS_ITEM.with(|cell| {
+            if let Some(item) = cell.borrow().as_ref() {
+                if let Some(button) = item.button(mtm) {
+                    button.setImage(Some(&image));
+                }
             }
-        }
-    });
+        });
+    }
 }
 
 // ── Folder menu update ────────────────────────────────────────────────────────

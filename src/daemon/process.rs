@@ -163,21 +163,21 @@ async fn spawn_syncthing(
 }
 
 /// Find the syncthing binary.
-/// Prefers a binary bundled inside the .app, then falls back to PATH
-/// (e.g. a Homebrew install).
+/// Checks known Homebrew locations first (GUI apps don't get the shell PATH),
+/// then falls back to PATH for terminal launches.
 pub fn find_binary() -> Option<PathBuf> {
-    // 1. macOS app bundle: Contents/MacOS/../Resources/syncthing
-    if let Ok(exe) = std::env::current_exe() {
-        let bundle = exe
-            .parent()
-            .unwrap_or(Path::new("."))
-            .join("../Resources/syncthing");
-        if bundle.exists() {
-            return Some(bundle.canonicalize().unwrap_or(bundle));
+    // Homebrew installs syncthing here; these dirs are not on the GUI app PATH.
+    const KNOWN: &[&str] = &[
+        "/opt/homebrew/bin/syncthing", // Apple Silicon
+        "/usr/local/bin/syncthing",    // Intel
+    ];
+    for &p in KNOWN {
+        let path = Path::new(p);
+        if path.is_file() {
+            return Some(path.to_path_buf());
         }
     }
 
-    // 2. PATH (Homebrew, system package manager, etc.)
     which_syncthing()
 }
 

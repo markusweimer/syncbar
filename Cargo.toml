@@ -8,14 +8,14 @@ name = "syncthing-native"
 path = "src/main.rs"
 
 [dependencies]
-iced = { version = "0.13", features = ["tokio"] }
+iced = { version = "0.14", features = ["tokio"] }
 tokio = { version = "1", features = ["full"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-roxmltree = "0.20"
-directories = "5"
-muda = "0.15"
+roxmltree = "0.21"
+directories = "6"
+muda = "0.22"
 crossbeam-channel = "0.5"
 uuid = { version = "1", features = ["v4"] }
 thiserror = "2"

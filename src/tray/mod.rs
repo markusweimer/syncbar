@@ -48,14 +48,19 @@ pub struct TrayHandle(());
 
 static TRAY_RX: OnceLock<Mutex<Receiver<TrayEvent>>> = OnceLock::new();
 
-// Raw (retained) pointer to the NSStatusItem. Set once in init(), never changes.
-static STATUS_ITEM_PTR: AtomicUsize = AtomicUsize::new(0);
-
 // Color staged for the next icon update (written from any thread, read on main).
 static PENDING_COLOR: AtomicUsize = AtomicUsize::new(StatusColor::Disconnected as usize);
 
-// Raw pointer to the leaked Menu, used to insert/remove folder items at runtime.
-static MENU_PTR: AtomicUsize = AtomicUsize::new(0);
+// NSStatusItem and muda Menu live on the main thread for the process lifetime.
+// thread_local avoids the need for raw-pointer AtomicUsize statics.
+#[cfg(target_os = "macos")]
+thread_local! {
+    static STATUS_ITEM: std::cell::RefCell<
+        Option<objc2::rc::Retained<objc2_app_kit::NSStatusItem>>,
+    > = std::cell::RefCell::new(None);
+    static TRAY_MENU: std::cell::RefCell<Option<muda::Menu>>
+        = std::cell::RefCell::new(None);
+}
 
 // Number of items currently occupying the folder section of the menu
 // (the folder items themselves plus their trailing separator).
@@ -86,13 +91,8 @@ pub fn update_icon(color: StatusColor) {
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" fn apply_icon_on_main(_ctx: *mut std::ffi::c_void) {
-    use objc2_app_kit::NSStatusItem;
     use objc2_foundation::MainThreadMarker;
 
-    let ptr = STATUS_ITEM_PTR.load(Ordering::Relaxed);
-    if ptr == 0 {
-        return;
-    }
     let color = match PENDING_COLOR.load(Ordering::Relaxed) {
         0 => StatusColor::Idle,
         1 => StatusColor::Syncing,
@@ -100,13 +100,15 @@ unsafe extern "C" fn apply_icon_on_main(_ctx: *mut std::ffi::c_void) {
         3 => StatusColor::Paused,
         _ => StatusColor::Disconnected,
     };
-    // Safety: dispatch_async_f to main queue → we are on the main thread.
     let mtm = MainThreadMarker::new().expect("tray operations must be called on the main thread");
     let image = make_ns_image(color, mtm);
-    let item: &NSStatusItem = unsafe { &*(ptr as *const NSStatusItem) };
-    if let Some(button) = item.button(mtm) {
-        button.setImage(Some(&image));
-    }
+    STATUS_ITEM.with(|cell| {
+        if let Some(item) = cell.borrow().as_ref() {
+            if let Some(button) = item.button(mtm) {
+                button.setImage(Some(&image));
+            }
+        }
+    });
 }
 
 // ── Folder menu update ────────────────────────────────────────────────────────
@@ -116,14 +118,9 @@ unsafe extern "C" fn apply_icon_on_main(_ctx: *mut std::ffi::c_void) {
 /// ≤3 folders are listed directly; more are grouped in a "Folders" submenu.
 pub fn set_folders(folders: &[(String, String)]) {
     #[cfg(target_os = "macos")]
-    {
-        let ptr = MENU_PTR.load(Ordering::Relaxed);
-        if ptr == 0 {
-            return;
-        }
-        // Safety: pointer is set once in init() on the main thread and never
-        // changed; set_folders is also called from the main thread (iced update).
-        let menu: &Menu = unsafe { &*(ptr as *const Menu) };
+    TRAY_MENU.with(|cell| {
+        let borrowed = cell.borrow();
+        let Some(menu) = borrowed.as_ref() else { return };
 
         // Remove all items from the previous folder section.
         let old_count = FOLDER_ITEM_COUNT.load(Ordering::Relaxed);
@@ -170,7 +167,7 @@ pub fn set_folders(folders: &[(String, String)]) {
         inserted += 1;
 
         FOLDER_ITEM_COUNT.store(inserted, Ordering::Relaxed);
-    }
+    });
 }
 
 // ── NSImage construction ──────────────────────────────────────────────────────
@@ -327,18 +324,15 @@ pub fn init() -> TrayHandle {
     // init() is always called from the main thread before the iced event loop starts.
     #[cfg(target_os = "macos")]
     {
-        use objc2::rc::Retained;
         use objc2_app_kit::{NSMenu, NSStatusBar, NSVariableStatusItemLength};
         use objc2_foundation::MainThreadMarker;
 
-        // Safety: called from main thread.
         let mtm = MainThreadMarker::new().expect("tray operations must be called on the main thread");
 
         let status_bar = NSStatusBar::systemStatusBar();
         let item = status_bar.statusItemWithLength(NSVariableStatusItemLength);
 
-        // Setting the menu here is all that's needed: macOS shows it
-        // automatically on click at any app activation state.
+        // muda only exposes the native menu as a raw pointer; we must cast here.
         let ns_menu_ptr = menu.ns_menu();
         let ns_menu: &NSMenu = unsafe { &*(ns_menu_ptr as *const NSMenu) };
         item.setMenu(Some(ns_menu));
@@ -349,14 +343,9 @@ pub fn init() -> TrayHandle {
             button.setImage(Some(&image));
         }
 
-        // Store the pointer and leak the Retained — the item lives for the
-        // entire process lifetime, removed automatically when it exits.
-        STATUS_ITEM_PTR.store(Retained::as_ptr(&item) as usize, Ordering::Relaxed);
-        std::mem::forget(item);
-
-        // Leak the Menu and store its pointer for set_folders().
-        let menu_raw = Box::into_raw(Box::new(menu));
-        MENU_PTR.store(menu_raw as usize, Ordering::Relaxed);
+        // Store in thread-locals; both live until the main thread exits.
+        STATUS_ITEM.with(|cell| *cell.borrow_mut() = Some(item));
+        TRAY_MENU.with(|cell| *cell.borrow_mut() = Some(menu));
     }
 
     TrayHandle(())

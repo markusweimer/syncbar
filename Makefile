@@ -33,6 +33,7 @@ _mkbundle:
 	@rm -rf $(BUILD)/$(APP)
 	@mkdir -p $(BUILD)/$(APP)/Contents/MacOS
 	@mkdir -p $(BUILD)/$(APP)/Contents/Resources
-	@cp $(BUILD)/$(BINARY) $(BUILD)/$(APP)/Contents/MacOS/$(BINARY)
-	@cp bundle/Info.plist  $(BUILD)/$(APP)/Contents/Info.plist
+	@cp $(BUILD)/$(BINARY)                    $(BUILD)/$(APP)/Contents/MacOS/$(BINARY)
+	@cp bundle/Info.plist                     $(BUILD)/$(APP)/Contents/Info.plist
+	@cp assets/syncthing-binary/syncthing     $(BUILD)/$(APP)/Contents/Resources/syncthing
 	@echo "Built $(BUILD)/$(APP)"

@@ -3,9 +3,9 @@
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleExecutable</key>        <string>syncthing-native</string>
-  <key>CFBundleIdentifier</key>        <string>io.syncthing.native</string>
-  <key>CFBundleName</key>              <string>Syncthing</string>
+  <key>CFBundleExecutable</key>        <string>syncbar</string>
+  <key>CFBundleIdentifier</key>        <string>de.weimo.syncbar</string>
+  <key>CFBundleName</key>              <string>SyncBar</string>
   <key>CFBundlePackageType</key>       <string>APPL</string>
   <key>CFBundleVersion</key>           <string>0.1.0</string>
   <key>NSHighResolutionCapable</key>   <true/>

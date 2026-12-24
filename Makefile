@@ -1,6 +1,6 @@
-APP       = Syncthing.app
-BUNDLE_ID = io.syncthing.native
-BINARY    = syncthing-native
+APP       = SyncBar.app
+BUNDLE_ID = de.weimo.syncbar
+BINARY    = syncbar
 
 .PHONY: bundle bundle-release run clean
 

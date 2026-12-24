@@ -3,6 +3,11 @@ use std::path::{Path, PathBuf};
 use tokio::sync::watch;
 use tracing::{error, info, warn};
 
+#[cfg(unix)]
+unsafe extern "C" {
+    fn kill(pid: i32, sig: i32) -> i32;
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum DaemonStatus {
     NotStarted,
@@ -42,6 +47,17 @@ impl DaemonProcess {
 
     pub async fn stop(&self) {
         self.control_tx.send(ControlMessage::Stop).await.ok();
+    }
+
+    /// Send SIGTERM to the syncthing process synchronously.  Used at app exit
+    /// where we cannot await and drop machinery is bypassed by process::exit.
+    pub fn kill_sync(&self) {
+        if let DaemonStatus::Running { pid } = *self.status_rx.borrow() {
+            #[cfg(unix)]
+            unsafe {
+                kill(pid as i32, 15); // SIGTERM
+            }
+        }
     }
 
     #[allow(dead_code)] // will be wired to tray Restart action in future phases

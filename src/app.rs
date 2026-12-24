@@ -94,6 +94,7 @@ impl Message {
         match e {
             TrayEvent::ShowWindow => Self::TrayShowWindow,
             TrayEvent::OpenWebUi => Self::TrayOpenWebUi,
+            TrayEvent::OpenFolder(path) => Self::OpenFolder(path),
             TrayEvent::PauseAll => Self::TrayPauseAll,
             TrayEvent::ResumeAll => Self::TrayResumeAll,
             TrayEvent::RescanAll => Self::TrayRescanAll,
@@ -241,6 +242,21 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
                     connected: false,
                 })
                 .collect();
+
+            // Update tray folder menu.
+            let folder_menu_items: Vec<(String, String)> = state
+                .folders
+                .iter()
+                .map(|f| {
+                    let label = if f.config.label.is_empty() {
+                        f.config.id.clone()
+                    } else {
+                        f.config.label.clone()
+                    };
+                    (label, f.config.path.clone())
+                })
+                .collect();
+            tray::set_folders(&folder_menu_items);
 
             // Load per-folder DB status and refresh connections.
             // Connections are refreshed here because ConfigLoaded races with
@@ -454,6 +470,11 @@ pub fn update(state: &mut State, message: Message) -> Task<Message> {
         }
 
         Message::TrayQuit => {
+            // Kill the syncthing daemon if we spawned it.  Only set when we
+            // started it ourselves; None when attaching to a pre-existing instance.
+            if let Some(daemon) = &state.daemon {
+                daemon.kill_sync();
+            }
             // process::exit bypasses iced/winit exit machinery that hangs when
             // NSApp.stop() is called from inside NSMenu's modal tracking loop.
             std::process::exit(0);
